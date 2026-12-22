@@ -1,68 +1,42 @@
-export const dynamic = "force-dynamic"; // This disables SSG and ISR
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { isOwner } from "@/lib/auth";
+import { excerpt, formatDate, getPost } from "@/lib/posts";
+import DeleteButton from "../DeleteButton";
 
-import prisma from "@/lib/prisma";
-import { notFound, redirect } from "next/navigation";
+export const dynamic = "force-dynamic";
 
-export default async function Post({ params }: { params: Promise<{ id: string }> }) {
+type Props = { params: Promise<{ id: string }> };
+const loadPost = cache(getPost);
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const post = await loadPost((await params).id);
+  return post ? { title: post.title, description: excerpt(post.content, 155) } : { title: "Post not found" };
+}
+
+export default async function PostPage({ params }: Props) {
   const { id } = await params;
-  const postId = parseInt(id);
-
-  const post = await prisma.post.findUnique({
-    where: { id: postId },
-    include: {
-      author: true,
-    },
-  });
-
-  if (!post) {
-    notFound();
-  }
-
-  // Server action to delete the post
-  async function deletePost() {
-    "use server";
-
-    await prisma.post.delete({
-      where: {
-        id: postId,
-      },
-    });
-
-    redirect("/posts");
-  }
+  const [post, owner] = await Promise.all([loadPost(id), isOwner()]);
+  if (!post) notFound();
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-8">
-      <article className="max-w-3xl w-full bg-white shadow-lg rounded-lg p-8">
-        {/* Post Title */}
-        <h1 className="text-5xl font-extrabold text-blue-600 mb-4">
-          {post.title}
-        </h1>
-
-        {/* Author Information */}
-        <p className="text-lg text-gray-600 mb-4">
-          by <span className="font-medium text-gray-800">{post.author?.name || "Anonymous"}</span>
-        </p>
-
-        {/* Content Section */}
-        <div className="text-lg text-gray-800 leading-relaxed space-y-6 border-t pt-6">
-          {post.content ? (
-            <p>{post.content}</p>
-          ) : (
-            <p className="italic text-gray-500">No content available for this post.</p>
-          )}
+    <article className="shell page article">
+      <Link href="/posts">All posts</Link>
+      <h1>{post.title}</h1>
+      <time dateTime={post.createdAt.toISOString()}>{formatDate(post.createdAt)}</time>
+      <div className="prose">
+        {post.content.split(/\n\s*\n/).map((paragraph, index) => (
+          <p key={index}>{paragraph}</p>
+        ))}
+      </div>
+      {owner && (
+        <div className="owner-tools">
+          <Link href={`/posts/${post.id}/edit`}>Edit</Link>
+          <DeleteButton id={post.id} title={post.title} />
         </div>
-      </article>
-
-      {/* Delete Button */}
-      <form action={deletePost} className="mt-6">
-        <button
-          type="submit"
-          className="px-6 py-3 bg-red-500 text-white font-semibold rounded-lg hover:bg-red-600 transition-colors"
-        >
-          Delete Post
-        </button>
-      </form>
-    </div>
+      )}
+    </article>
   );
 }

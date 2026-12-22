@@ -1,52 +1,142 @@
-export const dynamic = "force-dynamic"; // This disables SSG and ISR
-
-import prisma from "@/lib/prisma";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { excerpt, formatDate, getLatestPosts } from "@/lib/posts";
+import { site } from "@/lib/site";
+import TapTempo from "./TapTempo";
+
+export const dynamic = "force-dynamic";
+
+const courses = [
+  {
+    code: "BLS",
+    name: "Basic Life Support",
+    who: "For healthcare professionals and anyone whose job requires BLS.",
+    skills: ["High-quality CPR for adults, children and infants", "Using an AED", "Relieving choking"],
+  },
+  {
+    code: "ACLS",
+    name: "Advanced Cardiovascular Life Support",
+    who: "For clinicians who direct or take part in managing cardiac arrest.",
+    skills: ["Recognizing and treating arrest rhythms", "Airway management and medications", "Leading a resuscitation team"],
+  },
+  {
+    code: "PALS",
+    name: "Pediatric Advanced Life Support",
+    who: "For clinicians who respond to emergencies in infants and children.",
+    skills: ["Systematic pediatric assessment", "Respiratory emergencies and shock", "Pediatric cardiac arrest"],
+  },
+];
+
+async function latestPosts() {
+  try {
+    return await getLatestPosts(3);
+  } catch (error) {
+    // The homepage should stay up even when the database doesn't.
+    console.error("Loading latest posts failed", error);
+    return [];
+  }
+}
 
 export default async function Home() {
-  if (!process.env.DATABASE_URL || process.env.DATABASE_URL === "prisma+postgres://accelerate.prisma-data.net/?api_key=API_KEY") {
-    redirect("/setup");
-  }
-
-  const posts = await prisma.post.findMany({
-    orderBy: {
-      createdAt: "desc",
-    },
-    take: 6,
-    include: {
-      author: {
-        select: {
-          name: true,
-        },
-      },
-    },
-  });
+  const posts = await latestPosts();
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center -mt-16 p-8">
-      <h1 className="text-5xl font-extrabold mb-12 text-[#333333]">Recent Posts</h1>
-      <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3 w-full max-w-6xl">
-        {posts.map((post) => (
-          <Link key={post.id} href={`/posts/${post.id}`} className="group">
-            <div className="border rounded-lg shadow-md bg-white p-6 hover:shadow-lg transition-shadow duration-300">
-              <h2 className="text-2xl font-semibold text-blue-600 group-hover:underline mb-2">{post.title}</h2>
-              <p className="text-sm text-gray-500">by {post.author ? post.author.name : "Anonymous"}</p>
-              <p className="text-xs text-gray-400 mb-4">
-                {new Date(post.createdAt).toLocaleDateString("en-US", {
-                  year: "numeric",
-                  month: "long",
-                  day: "numeric",
-                })}
-              </p>
-              <div className="relative">
-                <p className="text-gray-700 leading-relaxed line-clamp-2">{post.content || "No content available."}</p>
-                <div className="absolute bottom-0 left-0 w-full h-12 bg-gradient-to-t from-gray-50 to-transparent" />
-              </div>
+    <>
+      <section className="hero">
+        <div className="shell hero-grid">
+          <div className="hero-copy">
+            <h1>Be ready before the code is called.</h1>
+            <p>
+              CPR Cart offers American Heart Association BLS, ACLS and PALS courses. Call or email to ask about class
+              times.
+            </p>
+            <div className="actions">
+              <a className="button" href={site.phoneHref}>
+                Call {site.phone}
+              </a>
+              <a className="button button-quiet" href={`mailto:${site.email}`}>
+                Email us
+              </a>
             </div>
-          </Link>
-        ))}
-      </div>
-    </div>
+          </div>
+
+          <div className="cart" id="courses">
+            <h2 className="visually-hidden">Courses</h2>
+            <div className="cart-top" aria-hidden="true" />
+            <div className="cart-body">
+              {courses.map((course, index) => (
+                <details key={course.code} name="course" className="drawer" open={index === 0}>
+                  <summary>
+                    <span className="drawer-code">{course.code}</span>
+                    <span className="drawer-name">{course.name}</span>
+                    <span className="drawer-handle" aria-hidden="true" />
+                  </summary>
+                  <div className="drawer-inside">
+                    <p>{course.who}</p>
+                    <ul>
+                      {course.skills.map((skill) => (
+                        <li key={skill}>{skill}</li>
+                      ))}
+                    </ul>
+                    <a href={`mailto:${site.email}?subject=${encodeURIComponent(`${course.code} course`)}`}>
+                      Ask about {course.code}
+                    </a>
+                  </div>
+                </details>
+              ))}
+            </div>
+            <div className="cart-wheels" aria-hidden="true">
+              <span />
+              <span />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="tempo">
+        <div className="shell tempo-grid">
+          <TapTempo />
+          <div>
+            <h2>100 to 120 compressions a minute.</h2>
+            <p>
+              That&apos;s the rate for CPR, and the circle is beating at 110. Tap it to find out how close you are. In
+              class you&apos;ll practice the rest: depth, full recoil and as few pauses as possible.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {posts.length > 0 && (
+        <section className="shell latest">
+          <div className="latest-head">
+            <h2>Latest posts</h2>
+            <Link href="/posts">See all posts</Link>
+          </div>
+          <ul className="post-list">
+            {posts.map((post) => (
+              <li key={post.id}>
+                <time dateTime={post.createdAt.toISOString()}>{formatDate(post.createdAt)}</time>
+                <div>
+                  <h3>
+                    <Link href={`/posts/${post.id}`}>{post.title}</Link>
+                  </h3>
+                  <p>{excerpt(post.content)}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="contact">
+        <div className="shell">
+          <h2>Need a card, or need to renew one?</h2>
+          <p>Tell us which course you need and we&apos;ll take it from there.</p>
+          <div className="contact-lines">
+            <a href={site.phoneHref}>{site.phone}</a>
+            <a href={`mailto:${site.email}`}>{site.email}</a>
+          </div>
+        </div>
+      </section>
+    </>
   );
 }
